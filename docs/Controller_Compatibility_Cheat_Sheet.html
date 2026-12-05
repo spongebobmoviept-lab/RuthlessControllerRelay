@@ -29,7 +29,7 @@ footer { color: #666; font-size: 8.5pt; border-top: 1px solid #ccc; padding-top:
 </style></head><body>
 
 <h1>Ruthless Controller Relay — What Works Cheat Sheet</h1>
-<p class="sub">Plain-English guide: which controllers work, how well, and why. No tech knowledge needed. For version 2.0.0.</p>
+<p class="sub">Plain-English guide: which controllers work, how well, and why. No tech knowledge needed. For version 2.0.4.</p>
 
 <h2>The short version</h2>
 <div class="box blue"><b>Best experience: a USB cable for PlayStation controllers, a wireless dongle for Xbox controllers.</b> That way everything works: moving, buttons, vibration, and light color. Bluetooth works great for moving and buttons on every controller, but PlayStation controllers (DualSense / DualShock 4) lose vibration and light color over Bluetooth — see why below. This is not something wrong with your setup, it's true for everyone, everywhere.</div>
@@ -41,15 +41,16 @@ footer { color: #666; font-size: 8.5pt; border-top: 1px solid #ccc; padding-top:
 <tr><td>PS5 Controller (DualSense)</td><td><b>Bluetooth (wireless)</b></td><td class="ok">Works</td><td class="no">Doesn't work</td><td class="no">Doesn't work</td><td>Plug in a cable if you want rumble/light.</td></tr>
 <tr><td>PS4 Controller (DualShock 4)</td><td><b>USB Cable</b></td><td class="ok">Works</td><td class="ok">Works</td><td class="ok">Works</td><td>Everything works. Recommended.</td></tr>
 <tr><td>PS4 Controller (DualShock 4)</td><td><b>Bluetooth (wireless)</b></td><td class="ok">Works</td><td class="no">Doesn't work</td><td class="no">Doesn't work</td><td>Plug in a cable if you want rumble/light.</td></tr>
-<tr class="bad"><td>Xbox Controller</td><td><b>USB Cable</b></td><td class="ok">Works</td><td class="ok">Works</td><td class="na">n/a *</td><td>Fine for normal play. <span class="no">HOTAS mode does NOT reliably work this way</span> (V / M unreliable too) — see warning below (†).</td></tr>
+<tr><td>Xbox Controller</td><td><b>USB Cable</b></td><td class="ok">Works</td><td class="ok">Works</td><td class="na">n/a *</td><td>Works since v2.0.3, HOTAS/V/M included. Unplug and replug it once after the relay says Ready (see †).</td></tr>
+<tr><td>SCUF Envision</td><td><b>Wireless Dongle</b></td><td class="ok">Works</td><td>Not tested</td><td class="na">n/a *</td><td>Works since v2.0.3, HOTAS included. Unplug and replug the dongle once after the relay says Ready (see †).</td></tr>
 <tr class="good"><td>Xbox Controller</td><td><b>Wireless Dongle (official Xbox Wireless Adapter, or the controller's own)</b></td><td class="ok">Works</td><td class="ok">Works</td><td class="na">n/a *</td><td>Fully works, HOTAS/V/M included. Recommended over a cable for this controller specifically.</td></tr>
 <tr><td>HOTAS / Flight Stick / Throttle</td><td><b>USB Cable</b></td><td class="ok">Works</td><td class="na">n/a *</td><td class="na">n/a *</td><td>These don't have vibration motors or a color light in real life, so there's nothing to turn on.</td></tr>
 </table>
 <p class="note">* n/a = that controller doesn't physically have this feature, so it's not a bug or limitation of the software.</p>
 
-<div class="box red"><b>⚠ † HOTAS mode does NOT reliably work with a wired Xbox controller</b><br>
-HOTAS mode is the main reason this program exists — and a wired Xbox controller is the one case where it can't be trusted. Windows connects a wired Xbox controller through a special driver that this software (or anything else) has no ability to hide from other apps, unlike every other controller in this list. That means the game can still notice the real controller and use normal gamepad controls instead of reading the joystick axes this program is feeding it through HOTAS mode — the mode may look like it's working on this screen while the game itself ignores it. The same underlying problem also makes <b>V</b> (disguise as PlayStation) and <b>M</b> (button remap) unreliable for this controller.<br><br>
-<b>Fix: connect that Xbox controller through a wireless dongle instead of a cable</b> (the official Xbox Wireless Adapter, or the controller's own 2.4GHz dongle if it has one) — same controller, same buttons, just a different plug — and HOTAS mode, V, and M all work exactly as expected.</div>
+<div class="box blue"><b>† Wired Xbox controllers and SCUF pads: hidden since v2.0.3, replug once</b><br>
+Windows connects a wired Xbox 360-style controller, and dongles that pretend to be one like the SCUF Envision's, through a special driver. Older versions couldn't hide it, so the game could see the real controller next to the relay's. Since v2.0.3 the relay hides it too.<br><br>
+<b>One step:</b> Windows numbers these controllers in the order they connect, and a hidden one keeps its number. So after the relay says Ready, <b>unplug the controller (or its dongle) and plug it back in once</b>. Then the game gets the relay's controller as player 1. The relay tells you when this is needed. Not yet confirmed with an actual cable, only with a SCUF dongle, which works the same way.</div>
 
 <h2>Why doesn't PlayStation Bluetooth rumble/light work?</h2>
 <div class="box amber"><b>It's not broken — nobody has cracked this.</b> When a PS4/PS5 controller connects over a USB cable, it accepts vibration and light-color commands using a simple, well-understood method. Over Bluetooth, Sony uses a different, much stricter method that basically no software outside of an actual PlayStation console has ever gotten working reliably — including big well-known controller tools that have been trying for years. We tested it thoroughly (including trying a second, different Bluetooth adapter) and confirmed the same result every serious attempt online has run into. Moving and pressing buttons over Bluetooth is completely unaffected — only vibration and the light color are impacted.</div>

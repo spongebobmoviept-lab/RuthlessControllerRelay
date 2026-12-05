@@ -85,7 +85,7 @@ This is the single most serious failure in this project's history, and it's docu
 
 **What happened:** after running an uninstall step that removed HidHide's driver service and package, a real machine's keyboard and mouse stopped responding *entirely* — not just to this tool, to the whole operating system. No input at the login screen, in Safe Mode, or in the Windows Recovery Environment. BIOS-level input worked fine, ruling out a hardware fault. Recovery required building a bootable Windows installer USB on a separate machine, booting into it, loading the affected machine's offline SYSTEM registry hive, and by hand finding and deleting orphaned `UpperFilters`/`LowerFilters` registry values still pointing at the now-removed `HidHide` driver on the generic Microsoft HID device class (plus two other device-setup-class GUIDs) — roughly an hour of high-stakes manual recovery work, with no System Restore point available as a fallback at the time.
 
-**Root cause:** HidHide's own driver installation registers itself as an `UpperFilters` entry on the device setup classes it needs to filter — including the *generic* HID class, which keyboards and mice also route through at a lower level (`kbdhid.sys`/`mouhid.sys` sit on top of the exact same `hidclass.sys` stack a game controller does). The original uninstall logic only ever removed HidHide's *service* and *driver package* — it never released that class-level filter registration. With the driver binary gone but the device class still configured to load it, Windows tried to load a now-nonexistent filter driver on every single boot, before login even runs — which blocks all keyboard/mouse input at the OS level, and neither Safe Mode nor WinRE helps, since both use the identical driver stack.
+**Root cause:** HidHide's installer registers its driver as an `UpperFilters` entry on the device setup classes it needs to filter (the installer, not the driver package; see [HidHide was installed but never switched on](#hidhide-was-installed-but-never-switched-on-v201)) — including the *generic* HID class, which keyboards and mice also route through at a lower level (`kbdhid.sys`/`mouhid.sys` sit on top of the exact same `hidclass.sys` stack a game controller does). The original uninstall logic only ever removed HidHide's *service* and *driver package* — it never released that class-level filter registration. With the driver binary gone but the device class still configured to load it, Windows tried to load a now-nonexistent filter driver on every single boot, before login even runs — which blocks all keyboard/mouse input at the OS level, and neither Safe Mode nor WinRE helps, since both use the identical driver stack.
 
 This exact gap had already been flagged once, in an earlier code-review pass, and wrongly rated as a *minor* issue — logged as roughly "if driver removal partially fails, the controller could stay hidden." That severity call was wrong, and the reason it was wrong is the actual lesson: **any gap in how a class-level HID filter driver gets uninstalled should default to high severity, because the blast radius is never scoped to the one device you're managing — it's the shared HID class stack every keyboard and mouse on the machine depends on too.**
 
@@ -306,6 +306,40 @@ Going through DirectShow, as the release does, also brought virtual cameras back
 ### A fresh PC never had HidHide's tool
 
 Found in a pre-release read of every page against the code, not by a user report. The relay ran HidHide's command-line tool from Program Files, where HidHide's full installer puts it. But the relay only installs HidHide's driver, so on a PC that got HidHide from the relay, the tool wasn't there and hiding the real controller had nothing to run. It went unnoticed for months because the development PC has the full install, and the Windows Sandbox test has no controllers to hide. The zip had carried a copy of the tool all along, unused. The relay now uses it when Program Files has none.
+
+### HidHide was installed but never switched on (v2.0.1)
+
+Found on 2026-12-05 on a friend's PC, with a GameSir G7 Pro on its 2.4 GHz dongle. The relay said Ready. HidHide's own settings looked right: cloak on, the right device on the list, the relay allowed. The game still got every press twice.
+
+The cause was one level down. HidHide hides nothing until Windows loads it for a device, and Windows only does that for device classes that list it in their `UpperFilters`: `HIDClass`, `XnaComposite` and `XboxComposite`. HidHide's official installer adds those entries. Its driver package, which is all the relay installs, never does: not the `.inf`, not the driver, not the command-line tool. So every PC where the relay installed HidHide itself had a HidHide that sat in no driver stack. The development PC had the official install, which is how it went unnoticed.
+
+Wrong turns on the way, each ruled out with evidence:
+- **Windows and driver versions.** The friend's PC was updated to match the working PC, with no change.
+- **HidHide 1.4 vs 1.5.** 1.5 only changed the updater.
+- **HidHide's inverse mode.** It was off.
+- **Deleting `dc1-controller.inf`.** That was suggested, but it's Windows' own Xbox driver, not a vendor one. It wasn't touched.
+
+The clue that settled it was the pad's driver stack (`DEVPKEY_Device_Stack`): `hidgamepad → xinputhid → HidUsb`, with no HidHide in it.
+
+v2.0.1 checks the three classes on every start and adds HidHide where it's missing, behind the same restore point and admin prompt as a driver install. It refuses unless `HidHide.sys` is on disk and the service is running. A class filter naming a driver Windows can't load is exactly what bricked keyboard and mouse in [the incident above](#the-critical-incident-an-uninstall-step-bricked-keyboard-and-mouse-system-wide). The uninstaller's existing cleanup already takes the entries back out.
+
+And Ready now means it. After hiding a pad, the relay checks that `\Driver\HidHide` is in that pad's stack. If it isn't, the window says Not hidden.
+
+### "Wired Xbox can't be hidden" was wrong (v2.0.2, v2.0.3)
+
+The same day, a SCUF Envision Pro on its wireless dongle. The dongle presents itself as a wired Xbox 360 pad, so it runs on Windows' `xusb22` driver. That's the case [Known Limitations](KNOWN_LIMITATIONS.md#wired-xbox-and-scuf-pads-hidden-since-v203) had written off as unhideable. With HidHide actually switched on, hiding the pad's `XnaComposite` device by hand worked at once. The old test had only hidden the HID part.
+
+v2.0.2 hid the HID node's parent too, and missed. The chain is `HID …&IG_00` → `USB …&IG_00` → `USB 045E:028E` (`XnaComposite`), so the device is the grandparent. v2.0.3 walks up to three levels, `XnaComposite` only, because Xbox One-style pads already hide through their HID node.
+
+From v2.0.3 on, every release went to the friend's PC as a test build before it went public. **Test a hiding change on the real device before publishing.**
+
+### Hidden, but not player 1 (v2.0.4)
+
+With the SCUF hidden, War Dogs in Normal mode got no controller at all. Windows numbers 360-style pads in the order they connect, and a hidden pad keeps its number. The SCUF connected first, so it stayed player 1. The relay's virtual pad, also a 360 pad, became player 2, and the game only listens to player 1. A GameSir doesn't hit this: it's an Xbox One-style pad, so the virtual pad is the only 360 pad and gets player 1.
+
+v2.0.4 re-creates the virtual pad the moment the real one drops, if it isn't on slot 0. It takes slot 0, and the real pad lines up behind it when it comes back. The window says **Replug it once so the game gets player 1** while that's needed. Creating the virtual pad first, at start, wouldn't have been enough on its own, because a pad plugged in before the relay still gets there first.
+
+The double input that started the evening turned out to be something else again: Steam Input. Steam reads the real pad itself and hands the game its own controller, whatever HidHide hides. [Turn it off for the game](KNOWN_LIMITATIONS.md#steam-input-must-be-disabled).
 
 ## What works and what doesn't
 

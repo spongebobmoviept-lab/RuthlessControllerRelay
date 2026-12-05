@@ -45,4 +45,5 @@ Your real controller isn't hidden. Check two things:
 - **Steam Input** has to be off for the game. See [Known Limitations](KNOWN_LIMITATIONS.md#steam-input-must-be-disabled).
 - **Start the relay before the game.** Hiding can't take a controller away from a game that already has it open.
 
-Some connections can't be hidden at all. An Xbox-style pad on a USB cable is the usual one, and its dongle usually works. See [What works and what doesn't](../README.md#what-works-and-what-doesnt).
+- **Update the relay.** Before v2.0.1, on PCs where the relay installed HidHide itself, hiding was never switched on, and the window still said Ready.
+- **SCUF, or another pad that shows up as a wired Xbox 360 pad?** It needs v2.0.3 or newer. With v2.0.4, unplug it and plug it back in once after Ready, so the game gets it as player 1. See [What works and what doesn't](../README.md#what-works-and-what-doesnt).

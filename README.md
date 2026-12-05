@@ -83,7 +83,7 @@ The three boxes at the top tell you everything at a glance. Click one to change 
 |---|---|---|
 | **Mode** | **HOTAS** or **Normal**, and what your game sees. **Unset** means you haven't picked yet, and your game sees both | The keyboard shortcut, controller button and hold time for switching |
 | **Look** | **Off**, **Hold RB**, **Looking**, **Locked** or **Tracking**. In head tracking, **Waiting** or **No face** says what it needs | Free look or head tracking settings |
-| **Link** | **Ready** means your controller is connected and hidden from games. A wired Xbox pad can't be hidden, and the box says so. It turns yellow or red when something needs you, like **Not hidden** | What's connected, and **Report a problem** |
+| **Link** | **Ready** means your controller is connected and hidden from games. With a SCUF, or another pad that shows up as a wired Xbox 360 pad, it may ask you to replug it once so the game gets it as player 1. It turns yellow or red when something needs you, like **Not hidden** | What's connected, and **Report a problem** |
 
 Under them are your live sticks, triggers and buttons, with a ring showing where your head points. Along the bottom are the button to launch your game, how to switch modes, how many input changes a second are coming through, and the gear for settings.
 
@@ -276,11 +276,12 @@ Full plain-English matrix, connection by connection: **[Controller Compatibility
 | PlayStation (DS4 / DualSense) | USB cable | ✅ | ✅ | ✅ | Not shown |
 | PlayStation (DS4 / DualSense) | Bluetooth | ✅ | ❌ | ❌ | Not shown |
 | Xbox | Wireless dongle | ✅ | ✅ | No light | ✅ |
-| Xbox | USB cable | ✅ normal play, ⚠️ HOTAS unreliable | ✅ | No light | Wired |
+| Xbox | USB cable | ✅ since v2.0.3, replug once after Ready | ✅ | No light | Wired |
+| SCUF Envision | Wireless dongle | ✅ since v2.0.3, replug once after Ready | Not tested | No light | Wired |
 
-[Why PlayStation Bluetooth has no rumble or light](docs/KNOWN_LIMITATIONS.md#bluetooth-playstation-controller-rumble-and-led-output). [Why HOTAS mode is unreliable on a wired Xbox pad](docs/KNOWN_LIMITATIONS.md#wired-xbox-controllers-cant-be-hidden-from-other-apps).
+[Why PlayStation Bluetooth has no rumble or light](docs/KNOWN_LIMITATIONS.md#bluetooth-playstation-controller-rumble-and-led-output). [Wired Xbox and SCUF pads: what changed, and why the replug](docs/KNOWN_LIMITATIONS.md#wired-xbox-and-scuf-pads-hidden-since-v203).
 
-Both limitations are real Windows and hardware limits, investigated in depth. The linked sections explain why, and what was tried.
+The PlayStation Bluetooth one is a real Windows and hardware limit, investigated in depth. The wired Xbox one turned out to be fixable, in v2.0.3. The linked sections explain both. Wired Xbox is confirmed with a SCUF Envision dongle, which works the same way, but not yet with an actual cable.
 
 **HOTAS mode and force feedback:** flying with a HOTAS setup gets no vibration or force feedback from the sim itself. Normal-mode rumble is unaffected. DualSense HD haptics is an open idea with no date: [issue #10](https://github.com/spongebobmoviept-lab/RuthlessControllerRelay/issues/10).
 
@@ -396,6 +397,8 @@ Built and tested with **[zig cc](https://ziglang.org/)**, a self-contained C too
 ## The development story
 
 This project went through real, sometimes serious, failures on the way here, including one that briefly bricked a keyboard and mouse system-wide. Every one is written up, wrong turns included, in **[docs/DEVELOPMENT_JOURNEY.md](docs/DEVELOPMENT_JOURNEY.md)**, so nobody building on this has to rediscover the same holes the hard way.
+
+**The latest, December 2026:** the relay's own HidHide install never switched hiding on, so on many PCs the real controller was never hidden while the window said Ready. Sorry about that. It's fixed in v2.0.1, and v2.0.3 and v2.0.4 added SCUF and other wired-360-style pads. [What happened](docs/DEVELOPMENT_JOURNEY.md#hidhide-was-installed-but-never-switched-on-v201).
 
 ## Credits
 

@@ -9,6 +9,8 @@ If you launch your game through Steam, two separate Steam settings can each inde
 - **Steam Input** — Steam's own controller-remapping layer, active by default for many games. It reads your real controller directly, which can make the real controller reach the game no matter what this software or HidHide does underneath it — there is no way for this software to reach into or override Steam's own input handling, since that's a different vendor's application state, not a plain OS setting. Turn it off for the specific game: Steam Library → right-click the game → Properties → Controller → set "Override for \<game\>" to **Disable Steam Input** (or turn it off globally in Steam Settings → Controller if you don't use Steam Input anywhere).
 - **"Guide Button Focuses Steam"** — a separate, unrelated setting that only affects the Guide-button mode toggle specifically (see [below](#the-xboxguide-button--solved-and-confirmed-on-real-hardware)) — Steam Settings → Controller → General Controller Settings.
 
+Seen on 2026-12-05 in War Dogs: with Steam Input on, Steam read a SCUF itself and handed the game its own second controller, so the game got double input even though the relay had hidden the real pad. Turning Steam Input off for the game fixed it.
+
 These are independent of each other and can both be on at once, causing different-looking symptoms — check both if the real controller still seems to reach the game, or if the Guide button isn't toggling modes.
 
 ## The Xbox/Guide button — solved, and confirmed on real hardware
@@ -27,9 +29,13 @@ These are independent of each other and can both be on at once, causing differen
 
 Raised as a natural follow-up, and checked rather than assumed: **no**, Share does not work the same way. It was directly tested (by the same Xidi contributors) with Game Bar's capture already disabled, and Share still did nothing via `XInputGetStateEx` — its screenshot/clip-capture hook is a separate Windows 11 feature with no known API-level bypass. The one real, working way anyone has found to read Share is a completely different technique: opening a raw HID handle directly and reading one bit out of a 16-button HID collection that Windows secretly synthesizes for Xbox controllers (`Guide` = button 11, `Share` = button 12 in that same collection) — a real, working approach in one open-source fork, but a materially bigger undertaking (a dedicated raw-HID backend, mirroring the architecture already used for Sony controllers) than anything implemented here so far. Not attempted in this project yet.
 
-## Wired Xbox controllers can't be hidden from other apps
+## Wired Xbox and SCUF pads: hidden since v2.0.3
 
-> **Update, v2.0.2 (2026-12-05): this turned out to be fixable.** The test below only hid the pad's HID part. A 360-style pad reaches the game through its `XnaComposite` device, the HID part's parent, and HidHide *can* hide that once it's switched on for that class (HidHide's official installer does this; the relay does it itself since v2.0.1). Since v2.0.2 the relay hides both. Confirmed with a SCUF Envision dongle, which shows up as a wired Xbox 360 pad. Not yet confirmed with an actual wired cable. The rest of this section is the original finding, kept for the record.
+**Now:** a pad that shows up as a wired Xbox 360 pad is hidden since v2.0.3. That's a wired 360 pad, or a dongle that pretends to be one, like the SCUF Envision's. Such a pad reaches the game through its `XnaComposite` device, two levels above the HID part the relay used to hide (`HID …&IG_00` → `USB …&IG_00` → `XnaComposite`). HidHide can hide that device once it's switched on for that class. HidHide's official installer does that, and the relay does it itself since v2.0.1. Confirmed with a SCUF Envision dongle on 2026-12-05, not yet with an actual wired cable.
+
+**One step for you:** Windows numbers these pads in the order they connect, and a hidden pad keeps its number. If your real pad connected first, it stays player 1, the relay's virtual pad becomes player 2, and a game that only listens to player 1 gets no controller. Since v2.0.4 the relay re-creates its virtual pad when the real one drops. So after Ready, unplug the pad, or its dongle, and plug it back in once. The window says **Replug it once so the game gets player 1** when it's needed.
+
+**The original finding below was wrong.** Its test only hid the pad's HID part. It's kept for the record.
 
 **Symptom:** with a wired Xbox controller, HOTAS mode may look like it's working on this tool's own dashboard while the actual game keeps reading the real controller directly and behaves like an ordinary gamepad. The PlayStation-disguise toggle (`V`) and button remapping (`M`) can be bypassed the same way.
 
@@ -37,7 +43,7 @@ Raised as a natural follow-up, and checked rather than assumed: **no**, Share do
 
 **What does work:** the identical controller, connected through a wireless dongle (the official Xbox Wireless Adapter, or the controller's own dongle if it has one) enumerates as a genuine `HIDClass` device instead, and HidHide can hide it exactly like any other controller — confirmed working. Plain, ordinary gamepad use (no HOTAS mode, no disguise toggle, no remapping) is completely unaffected by any of this either way, wired or not, since both the real and virtual device carry identical data regardless of whether hiding succeeds.
 
-**If you're extending this code:** don't spend time trying to make HidHide hide an `XnaComposite` device — it's not a matter of finding the right device path or registration call, the driver class itself is the obstacle. A different connection type (dongle instead of cable) is the confirmed way around it.
+**If you're extending this code:** hide both the HID node and its `XnaComposite` ancestor, and make sure HidHide is in that class's `UpperFilters`. See `xbox_parent_of()` and `hidhide_class_filters()` in `src/hotas_relay.c`. (This paragraph used to say it couldn't be done. It can.)
 
 ### A second possible mitigation, for some third-party controllers specifically: switch it out of X-input mode
 

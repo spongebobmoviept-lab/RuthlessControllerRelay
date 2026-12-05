@@ -103,8 +103,8 @@
    whether they still had the old build (see CHANGELOG.md). Bump this with
    every GitHub release. */
 #ifndef RELAY_VERSION /* a test can pretend to be an older version */
-#define RELAY_VERSION "2.0.3"
-#define RELAY_VERSION_W L"2.0.3"
+#define RELAY_VERSION "2.0.4"
+#define RELAY_VERSION_W L"2.0.4"
 #endif
 
 #ifndef HIDHIDE_CLI_INSTALLED /* a test can pretend HidHide's full installer never ran */
@@ -9662,6 +9662,18 @@ int main(int argc, char **argv) {
         if (g_vigem_target && !g_vigem_emulate_ds4) {
             g_vigem_xinput_slot = probe_vigem_xinput_slot();
             log_line("vigem: x360 virtual pad probed on XInput slot %d (-1 = not found)", g_vigem_xinput_slot);
+        }
+        if (g_vigem_xinput_slot > 0) {
+            /* 360-style pads share Windows' XInput slots in arrival order and keep theirs while hidden, so a
+               360-style real pad that came first holds slot 0 and a game that reads only player 1 gets nothing
+               from ours (Tony's PC, SCUF, 2026-12-05). The real pad just left: re-create ours so it takes slot 0. */
+            int before = count_connected_xinput_slots();
+            vigem_teardown();
+            for (int waited = 0; waited < 2000 && count_connected_xinput_slots() >= before; waited += 50) Sleep(50);
+            vigem_setup();
+            for (int waited = 0; waited < 2000 && count_connected_xinput_slots() < before; waited += 50) Sleep(50);
+            g_vigem_xinput_slot = probe_vigem_xinput_slot();
+            log_line("vigem: x360 virtual pad re-created to take slot 0, now on slot %d", g_vigem_xinput_slot);
         }
         if (vigem_pad_can_outlive_controller()) {
             vigem_send_neutral();

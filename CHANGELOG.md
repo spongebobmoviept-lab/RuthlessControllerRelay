@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.4 — 2026-12-05
+
+### Fixed
+- **The game gets your pad as player 1 again with a SCUF or another pad that shows up as a wired Xbox 360 pad.** Windows numbers those pads in the order they connect, and a hidden one keeps its number, so the real pad stayed player 1 and the relay's virtual pad became player 2. A game that only listens to player 1 then got no controller at all. Now, when that pad drops, the relay re-creates its virtual pad so it takes player 1. If your real pad is player 1, the window says **Replug it once so the game gets player 1**: unplug it (or its dongle) after Ready and plug it back in.
+
 ## v2.0.3 — 2026-12-05
 
 ### Fixed

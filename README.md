@@ -312,7 +312,8 @@ Every published version stays up on the **[Releases page](../../releases)**, eac
 
 | Version | Released | What's different |
 |---|---|---|
-| **[v2.0.3](../../releases/tag/v2.0.3)** (latest) | 2026-12-05 | Hides pads that show up as a wired Xbox 360 pad, like the SCUF Envision's dongle (v2.0.2 missed them) |
+| **[v2.0.4](../../releases/tag/v2.0.4)** (latest) | 2026-12-05 | With a SCUF or other wired-360-style pad, the game gets the virtual pad as player 1 again (replug once after Ready) |
+| **[v2.0.3](../../releases/tag/v2.0.3)** | 2026-12-05 | Hides pads that show up as a wired Xbox 360 pad, like the SCUF Envision's dongle (v2.0.2 missed them) |
 | **[v2.0.2](../../releases/tag/v2.0.2)** | 2026-12-05 | Tried to hide pads that show up as a wired Xbox 360 pad, but missed them |
 | **[v2.0.1](../../releases/tag/v2.0.1)** | 2026-12-05 | Fixes the real controller not being hidden on PCs where the relay installed HidHide itself, and the window saying Ready when it wasn't hidden |
 | **[v2.0.0](../../releases/tag/v2.0.0)** | 2026-11-01 | A real window that lives in the taskbar. No mouse or keyboard output at all: free look and head tracking go through the game's look axes, which you map once. Separate left/right and up/down head speeds. An updater that can carry major releases. Report a problem from inside the app |

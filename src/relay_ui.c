@@ -138,6 +138,7 @@ typedef struct {
     int head_files, has_camera, has_game, game_up, cam_failed;
     int backend, is_bt, vigem_on, vigem_ds4, vigem_ok, hidden;
     int hidhide_off;        /* registered, but HidHide isn't in the pad's driver stack */
+    int slot_hint;          /* a 360-style real pad holds XInput slot 0, so ours isn't player 1 */
     int batt_src, batt_pct, batt_chg, batt_coarse;
     long head_speed;
     int hotkey_failed;
@@ -304,6 +305,10 @@ static void ui_status(const ui_state_t *s, ui_words_t *w) {
     } else {
         wcscpy(w->k_word, L"Ready");
         wcscpy(w->k_sub, ui_pad_short(s->backend, s->is_bt, wired_xbox));
+        if (s->hidden && s->slot_hint) { /* replugging lets ours take slot 0, see the drop path in main() */
+            wcscpy(w->k_sub, L"Replug it once so the game gets player 1");
+            w->k_class = UI_WARN_LINE;
+        }
         if (!s->hidden) {
             if (wired_xbox) {
                 wcscpy(w->k_sub, L"Wired Xbox pad can't be hidden");
@@ -435,6 +440,7 @@ static void ui_read_state(ui_state_t *s) {
     s->vigem_ok = g_vigem_available;
     s->hidden = g_hidhide_registered && g_hidhide_attached;
     s->hidhide_off = g_hidhide_registered && !g_hidhide_attached;
+    s->slot_hint = g_hidden_parent_path[0] && g_rumble_xinput_slot == 0 && g_vigem_target && !g_vigem_emulate_ds4;
     s->batt_src = g_battery_src;
     s->batt_pct = g_battery_percent;
     s->batt_chg = g_battery_charging;
@@ -3507,6 +3513,12 @@ static int ui_selftest(void) {
     ui_status(&s, &w);
     UI_CHECK(!wcscmp(w.k_word, L"Not hidden") && !wcsncmp(w.k_sub, L"Replug", 6), "HidHide not in the stack says what to do");
     s.hidhide_off = 0;
+    s.slot_hint = 1;
+    s.hidden = 1;
+    ui_status(&s, &w);
+    UI_CHECK(!wcscmp(w.k_word, L"Ready") && !wcsncmp(w.k_sub, L"Replug it once", 14), "360-style pad on slot 0 says to replug once");
+    s.slot_hint = 0;
+    s.hidden = 0;
     {
         BYTE m1[32] = {0}, m2[32] = "acsehidremap\0", m3[32] = "acsehidremap\0HIDHIDE\0", m4[32] = "a";
         UI_CHECK(multisz_with_hidhide(m1, 0) == 9 && !memcmp(m1, "HidHide\0\0", 9), "HidHide filter on an empty list");

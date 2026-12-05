@@ -103,8 +103,8 @@
    whether they still had the old build (see CHANGELOG.md). Bump this with
    every GitHub release. */
 #ifndef RELAY_VERSION /* a test can pretend to be an older version */
-#define RELAY_VERSION "2.0.2"
-#define RELAY_VERSION_W L"2.0.2"
+#define RELAY_VERSION "2.0.3"
+#define RELAY_VERSION_W L"2.0.3"
 #endif
 
 #ifndef HIDHIDE_CLI_INSTALLED /* a test can pretend HidHide's full installer never ran */
@@ -1076,22 +1076,26 @@ static int hidhide_in_stack(const char *instance_id) {
 }
 
 /* A wired 360-style pad (xusb22, or a dongle that pretends to be one, like the SCUF Envision's) reaches XInput
-   through its XnaComposite node, the HID node's parent, so hiding only the HID node leaves it in the game (Tony's
-   PC, 2026-12-05; hiding the parent too fixed it once HidHide was on that class). Fills out with that parent's
-   instance ID if it's XnaComposite/XboxComposite and not our own ViGEm pad; else returns 0 and out is "". */
+   through its XnaComposite node, so hiding only the HID node leaves it in the game (Tony's PC, 2026-12-05; hiding
+   that node too fixed it once HidHide was on that class). It sits above the HID node with a USB ...&IG_00 node in
+   between (HID -> USB IG -> xusb22), so look up to 3 levels. XnaComposite only: Xbox One-style (GIP) pads already
+   hide through their HID node. Fills out with its instance ID unless it's our own ViGEm pad; else 0 and "". */
 static int xbox_parent_of(const char *instance_id, char *out, size_t out_len) {
-    DEVINST dev, parent;
-    char cls[64], id[256];
-    ULONG len = sizeof(cls);
+    DEVINST dev;
     out[0] = '\0';
-    if (CM_Locate_DevNodeA(&dev, (DEVINSTID_A)instance_id, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS ||
-        CM_Get_Parent(&parent, dev, 0) != CR_SUCCESS ||
-        CM_Get_DevNode_Registry_PropertyA(parent, CM_DRP_CLASSGUID, NULL, cls, &len, 0) != CR_SUCCESS ||
-        (_stricmp(cls, "{d61ca365-5af4-4486-998b-9db4734c6ca3}") && _stricmp(cls, "{05f5cfe2-4733-4950-a6bb-07aad01a3a84}")) ||
-        CM_Get_Device_IDA(parent, id, sizeof(id), 0) != CR_SUCCESS || instance_id_is_vigem_child(id))
-        return 0;
-    snprintf(out, out_len, "%s", id);
-    return 1;
+    if (CM_Locate_DevNodeA(&dev, (DEVINSTID_A)instance_id, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS) return 0;
+    for (int depth = 0; depth < 3; depth++) {
+        char cls[64], id[256];
+        ULONG len = sizeof(cls);
+        if (CM_Get_Parent(&dev, dev, 0) != CR_SUCCESS) return 0;
+        if (CM_Get_DevNode_Registry_PropertyA(dev, CM_DRP_CLASSGUID, NULL, cls, &len, 0) != CR_SUCCESS ||
+            _stricmp(cls, "{d61ca365-5af4-4486-998b-9db4734c6ca3}"))
+            continue;
+        if (CM_Get_Device_IDA(dev, id, sizeof(id), 0) != CR_SUCCESS || instance_id_is_vigem_child(id)) return 0;
+        snprintf(out, out_len, "%s", id);
+        return 1;
+    }
+    return 0;
 }
 
 static char g_hidden_parent_path[256] = ""; /* the XnaComposite parent hidden with g_hidden_real_path, if any */

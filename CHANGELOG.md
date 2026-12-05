@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.3 — 2026-12-05
+
+### Fixed
+- **SCUF and other wired-360-style pads really are hidden now.** v2.0.2 looked for the pad's Xbox device one level too close and never found it, so those pads still showed up twice. It now looks up to three levels. Confirmed with a SCUF Envision dongle.
+
 ## v2.0.2 — 2026-12-05
 
 ### Fixed

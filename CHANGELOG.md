@@ -1,5 +1,10 @@
 # Changelog
 
+## v2.0.2 — 2026-12-05
+
+### Fixed
+- **Pads that show up as a wired Xbox 360 pad are hidden too.** That's a wired 360 pad, or a dongle that pretends to be one, like the SCUF Envision's. The game reads those through the pad's Xbox device, one level above the part the relay used to hide, so the game still saw them. The relay now hides that one as well, and turns it back on when you quit, like before. Confirmed with a SCUF Envision dongle. Needs HidHide switched on for controllers, which v2.0.1 does.
+
 ## v2.0.1 — 2026-12-05
 
 ### Fixed

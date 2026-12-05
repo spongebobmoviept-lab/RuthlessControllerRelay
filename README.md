@@ -312,7 +312,8 @@ Every published version stays up on the **[Releases page](../../releases)**, eac
 
 | Version | Released | What's different |
 |---|---|---|
-| **[v2.0.1](../../releases/tag/v2.0.1)** (latest) | 2026-12-05 | Fixes the real controller not being hidden on PCs where the relay installed HidHide itself, and the window saying Ready when it wasn't hidden |
+| **[v2.0.2](../../releases/tag/v2.0.2)** (latest) | 2026-12-05 | Also hides pads that show up as a wired Xbox 360 pad, like the SCUF Envision's dongle |
+| **[v2.0.1](../../releases/tag/v2.0.1)** | 2026-12-05 | Fixes the real controller not being hidden on PCs where the relay installed HidHide itself, and the window saying Ready when it wasn't hidden |
 | **[v2.0.0](../../releases/tag/v2.0.0)** | 2026-11-01 | A real window that lives in the taskbar. No mouse or keyboard output at all: free look and head tracking go through the game's look axes, which you map once. Separate left/right and up/down head speeds. An updater that can carry major releases. Report a problem from inside the app |
 | **[v1.4.1](../../releases/tag/v1.4.1)** | 2026-11-01 | Fixes the relay listening to the wrong device, which left the sticks dead in HOTAS mode. Adds JoystickDoctor. The last version with the mouse |
 | **[v1.4.0](../../releases/tag/v1.4.0)** | 2026-11-01 | Head tracking built into the relay, written in C, with no opentrack |

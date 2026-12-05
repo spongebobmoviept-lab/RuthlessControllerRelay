@@ -103,8 +103,8 @@
    whether they still had the old build (see CHANGELOG.md). Bump this with
    every GitHub release. */
 #ifndef RELAY_VERSION /* a test can pretend to be an older version */
-#define RELAY_VERSION "2.0.1"
-#define RELAY_VERSION_W L"2.0.1"
+#define RELAY_VERSION "2.0.2"
+#define RELAY_VERSION_W L"2.0.2"
 #endif
 
 #ifndef HIDHIDE_CLI_INSTALLED /* a test can pretend HidHide's full installer never ran */
@@ -983,7 +983,7 @@ static int find_real_controller_hidhide_path(char *path_out, size_t path_out_len
    session actually wants hidden right now; everything else currently in
    --dev-list gets explicitly --dev-unhide'd in the SAME elevated call, so
    the hidden list only ever contains at most one entry going forward. */
-static int unhide_stale_hidhide_devices(const char *keep_path, char *out_args, size_t out_size) {
+static int unhide_stale_hidhide_devices(const char *keep_path, const char *keep_parent, char *out_args, size_t out_size) {
     static char list_buf[8192];
     size_t len = run_hidhide_capture("--dev-list", list_buf, sizeof(list_buf));
     out_args[0] = '\0';
@@ -1007,7 +1007,7 @@ static int unhide_stale_hidhide_devices(const char *keep_path, char *out_args, s
                                         and since 2026-10-01 a mismatch here would un-hide the very controller
                                         the failure path is trying to keep hidden */
 
-        if (streq_ci(path, keep_path) == 0) { /* not the one we're about to (re-)hide -- stale, unhide it */
+        if (!streq_ci(path, keep_path) && !streq_ci(path, keep_parent)) { /* not one we're about to (re-)hide -- stale */
             int n = snprintf(out_args + used, out_size - used, " --dev-unhide \"%s\"", path);
             if (n > 0 && (size_t)n < out_size - used) used += (size_t)n;
             removed++;
@@ -1075,30 +1075,55 @@ static int hidhide_in_stack(const char *instance_id) {
     return 0;
 }
 
+/* A wired 360-style pad (xusb22, or a dongle that pretends to be one, like the SCUF Envision's) reaches XInput
+   through its XnaComposite node, the HID node's parent, so hiding only the HID node leaves it in the game (Tony's
+   PC, 2026-12-05; hiding the parent too fixed it once HidHide was on that class). Fills out with that parent's
+   instance ID if it's XnaComposite/XboxComposite and not our own ViGEm pad; else returns 0 and out is "". */
+static int xbox_parent_of(const char *instance_id, char *out, size_t out_len) {
+    DEVINST dev, parent;
+    char cls[64], id[256];
+    ULONG len = sizeof(cls);
+    out[0] = '\0';
+    if (CM_Locate_DevNodeA(&dev, (DEVINSTID_A)instance_id, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS ||
+        CM_Get_Parent(&parent, dev, 0) != CR_SUCCESS ||
+        CM_Get_DevNode_Registry_PropertyA(parent, CM_DRP_CLASSGUID, NULL, cls, &len, 0) != CR_SUCCESS ||
+        (_stricmp(cls, "{d61ca365-5af4-4486-998b-9db4734c6ca3}") && _stricmp(cls, "{05f5cfe2-4733-4950-a6bb-07aad01a3a84}")) ||
+        CM_Get_Device_IDA(parent, id, sizeof(id), 0) != CR_SUCCESS || instance_id_is_vigem_child(id))
+        return 0;
+    snprintf(out, out_len, "%s", id);
+    return 1;
+}
+
+static char g_hidden_parent_path[256] = ""; /* the XnaComposite parent hidden with g_hidden_real_path, if any */
+
 static int register_with_hidhide(void) {
     char dev_path[256];
     if (!find_real_controller_hidhide_path(dev_path, sizeof(dev_path))) {
         log_line("hidhide: no real controller found via --dev-gaming, skipping registration (keeping \"%s\" hidden)",
                   g_hidden_real_path);
         char unhide_args[4096];
-        if (unhide_stale_hidhide_devices(g_hidden_real_path, unhide_args, sizeof(unhide_args)) > 0)
+        if (unhide_stale_hidhide_devices(g_hidden_real_path, g_hidden_parent_path, unhide_args, sizeof(unhide_args)) > 0)
             run_hidhide(unhide_args);
         return 0;
     }
     char exe_path[MAX_PATH];
     GetModuleFileNameA(NULL, exe_path, sizeof(exe_path));
+    char parent[256], parent_arg[300] = "";
+    if (xbox_parent_of(dev_path, parent, sizeof(parent)))
+        snprintf(parent_arg, sizeof(parent_arg), " --dev-hide \"%s\"", parent);
 
     char unhide_args[4096];
-    int stale = unhide_stale_hidhide_devices(dev_path, unhide_args, sizeof(unhide_args));
+    int stale = unhide_stale_hidhide_devices(dev_path, parent, unhide_args, sizeof(unhide_args));
 
-    char args[4096 + 700];
-    snprintf(args, sizeof(args), "%s --dev-hide \"%s\" --app-reg \"%s\" --cloak-on", unhide_args, dev_path,
-              exe_path);
+    char args[4096 + 1000];
+    snprintf(args, sizeof(args), "%s --dev-hide \"%s\"%s --app-reg \"%s\" --cloak-on", unhide_args, dev_path,
+              parent_arg, exe_path);
     int rc = run_hidhide(args);
-    log_line("hidhide: registered device %s + app %s + cloak-on, cleared %d stale entry(ies) (exit %d)", dev_path,
-              exe_path, stale, rc);
+    log_line("hidhide: registered device %s%s%s + app %s + cloak-on, cleared %d stale entry(ies) (exit %d)", dev_path,
+              parent[0] ? " + its Xbox parent " : "", parent, exe_path, stale, rc);
     snprintf(g_hidden_real_path, sizeof(g_hidden_real_path), "%s", dev_path);
-    g_hidhide_attached = hidhide_in_stack(dev_path);
+    snprintf(g_hidden_parent_path, sizeof(g_hidden_parent_path), "%s", parent);
+    g_hidhide_attached = hidhide_in_stack(dev_path) && (!parent[0] || hidhide_in_stack(parent));
     if (!g_hidhide_attached)
         log_line("hidhide: HidHide is NOT in %s's driver stack -- games still see it. Its class filters were just "
                   "added or are missing: replug the pad or restart Windows.", dev_path);

@@ -137,6 +137,7 @@ typedef struct {
     int fl_on, head_mode, fl_state, head_st, no_face, cam_on;
     int head_files, has_camera, has_game, game_up, cam_failed;
     int backend, is_bt, vigem_on, vigem_ds4, vigem_ok, hidden;
+    int hidhide_off;        /* registered, but HidHide isn't in the pad's driver stack */
     int batt_src, batt_pct, batt_chg, batt_coarse;
     long head_speed;
     int hotkey_failed;
@@ -309,7 +310,7 @@ static void ui_status(const ui_state_t *s, ui_words_t *w) {
                 w->k_class = UI_WARN_LINE;
             } else {
                 wcscpy(w->k_word, L"Not hidden");
-                wcscpy(w->k_sub, L"Real pad visible: game sees both");
+                wcscpy(w->k_sub, s->hidhide_off ? L"Replug it or restart Windows to hide it" : L"Real pad visible: game sees both");
                 w->k_class = UI_WARN_FILL;
             }
         }
@@ -432,7 +433,8 @@ static void ui_read_state(ui_state_t *s) {
     s->vigem_on = g_vigem_target != NULL;
     s->vigem_ds4 = g_vigem_emulate_ds4;
     s->vigem_ok = g_vigem_available;
-    s->hidden = g_hidhide_registered;
+    s->hidden = g_hidhide_registered && g_hidhide_attached;
+    s->hidhide_off = g_hidhide_registered && !g_hidhide_attached;
     s->batt_src = g_battery_src;
     s->batt_pct = g_battery_percent;
     s->batt_chg = g_battery_charging;
@@ -1184,7 +1186,7 @@ static void ui_draw_details(void) {
     ui_details_row(&y, L"vJoy", service_exists("vjoy") == 1 ? L"Installed. Your virtual joystick." : L"Not found");
     ui_details_row(&y, L"HidHide", service_exists("HidHide") == 1 ? L"Installed. Keeps games from seeing the real pad." : L"Not found");
     ui_details_row(&y, L"ViGEmBus", service_exists("ViGEmBus") == 1 ? L"Installed. Your virtual gamepad." : L"Not found");
-    ui_details_row(&y, L"Your controller", g_hidhide_registered ? L"Hidden from games. Back to normal when you quit." : L"Not hidden right now.");
+    ui_details_row(&y, L"Your controller", g_hidhide_registered && g_hidhide_attached ? L"Hidden from games. Back to normal when you quit." : L"Not hidden right now.");
     ui_details_row(&y, L"Game Bar", g_gamebar_guide_disabled ? L"Guide button capture is off until you quit." : L"Not changed.");
     ui_details_row(&y, L"Internet", g_update_check ? L"Only GitHub, only for update checks. On." : L"Only GitHub, only for update checks. Off.");
     ui_details_row(&y, L"Camera", ht_running() ? L"On." : L"Off. It only turns on while your game runs in HOTAS mode.");
@@ -2207,7 +2209,7 @@ static void ui_page_link(void) {
     int live = g_relay_state == RELAY_STATE_CONNECTED;
     swprintf(v, 128, L"%hs", live ? describe_controller(g_backend) : "None");
     p_note(v);
-    p_info(L"Hidden", !live ? L"-" : g_hidhide_registered ? L"Yes" : L"No");
+    p_info(L"Hidden", !live ? L"-" : g_hidhide_registered && g_hidhide_attached ? L"Yes" : L"No");
     p_info(L"Battery", g_w.batt[0] ? g_w.batt : L"-");
     p_info(L"State", g_w.k_word);
     p_note(g_w.k_sub);
@@ -3501,6 +3503,17 @@ static int ui_selftest(void) {
     s.hidden = 0;
     ui_status(&s, &w);
     UI_CHECK(!wcscmp(w.k_word, L"Not hidden") && w.k_class == UI_WARN_FILL, "hiding failed can't be missed");
+    s.hidhide_off = 1;
+    ui_status(&s, &w);
+    UI_CHECK(!wcscmp(w.k_word, L"Not hidden") && !wcsncmp(w.k_sub, L"Replug", 6), "HidHide not in the stack says what to do");
+    s.hidhide_off = 0;
+    {
+        BYTE m1[32] = {0}, m2[32] = "acsehidremap\0", m3[32] = "acsehidremap\0HIDHIDE\0", m4[32] = "a";
+        UI_CHECK(multisz_with_hidhide(m1, 0) == 9 && !memcmp(m1, "HidHide\0\0", 9), "HidHide filter on an empty list");
+        UI_CHECK(multisz_with_hidhide(m2, 14) == 22 && !memcmp(m2, "acsehidremap\0HidHide\0\0", 22), "other filters kept, HidHide after them");
+        UI_CHECK(multisz_with_hidhide(m3, 22) == 0, "HidHide already there: list left alone");
+        UI_CHECK(multisz_with_hidhide(m4, 2) == 11 && !memcmp(m4, "a\0HidHide\0\0", 11), "list missing its last terminator still ends right");
+    }
     s.hidden = 1;
     s.stalled = 1;
     ui_status(&s, &w);

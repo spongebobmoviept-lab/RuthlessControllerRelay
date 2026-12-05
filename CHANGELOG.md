@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.0.1 — 2026-12-05
+
+### Fixed
+- **Your real controller is hidden again on PCs where the relay installed HidHide itself.** HidHide only hides anything once Windows loads it for controllers, and the relay's own HidHide install never set that up. HidHide's official installer does, so PCs that had it before were fine. Elsewhere the relay said Ready while the game saw both pads. On start it now checks and switches it on, once, behind the same admin prompt and System Restore point as a driver install. It refuses unless HidHide's driver is installed and running, and the uninstaller takes it back out.
+- **No more false Ready.** After hiding your controller the relay checks that HidHide really sits on it. If not, the window says Not hidden and to replug it or restart Windows.
+
 ## v2.0.0 — 2026-11-01
 
 ### Changed

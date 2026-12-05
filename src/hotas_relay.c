@@ -103,8 +103,8 @@
    whether they still had the old build (see CHANGELOG.md). Bump this with
    every GitHub release. */
 #ifndef RELAY_VERSION /* a test can pretend to be an older version */
-#define RELAY_VERSION "2.0.0"
-#define RELAY_VERSION_W L"2.0.0"
+#define RELAY_VERSION "2.0.1"
+#define RELAY_VERSION_W L"2.0.1"
 #endif
 
 #ifndef HIDHIDE_CLI_INSTALLED /* a test can pretend HidHide's full installer never ran */
@@ -471,6 +471,8 @@ static int g_battery_coarse = 0;   /* valid when g_battery_src == BATTERY_SRC_CO
    always gets its own real attempt instead of inheriting the previous
    one's success. */
 static int g_hidhide_registered = 0;
+/* 0 = registered, but HidHide isn't in that pad's driver stack, so games still see it (see hidhide_in_stack()) */
+static int g_hidhide_attached = 1;
 
 /* The real controller's HidHide device path this session last hid
    successfully -- kept hidden even when a later reconnect's registration
@@ -1054,6 +1056,25 @@ static int unhide_stale_hidhide_devices(const char *keep_path, char *out_args, s
    the game the moment it woke up. The one path this session successfully
    hid (g_hidden_real_path) now always survives a failed attempt; anything
    else is still cleared exactly as before. */
+/* Registering a pad with HidHide hides nothing unless HidHide's driver actually sits in that pad's driver stack
+   (Tony's PC, 2026-12-05: cloak on, right device listed, "Ready" -- and the game still saw both pads). 0 only when
+   the stack was read and HidHide isn't in it; 1 if it can't be read, so a hiccup never cries wolf. */
+static int hidhide_in_stack(const char *instance_id) {
+    static const DEVPROPKEY stack_key = {{0x540b947e, 0x8b40, 0x45bc, {0xa8, 0xa2, 0x6a, 0x0b, 0x89, 0x4c, 0xbd, 0xa2}},
+                                         14}; /* DEVPKEY_Device_Stack */
+    DEVINST dev;
+    WCHAR buf[1024] = {0};
+    ULONG size = sizeof(buf) - 2 * sizeof(WCHAR); /* keeps the list's final double terminator */
+    DEVPROPTYPE type;
+    if (CM_Locate_DevNodeA(&dev, (DEVINSTID_A)instance_id, CM_LOCATE_DEVNODE_NORMAL) != CR_SUCCESS ||
+        CM_Get_DevNode_PropertyW(dev, &stack_key, &type, (PBYTE)buf, &size, 0) != CR_SUCCESS ||
+        type != DEVPROP_TYPE_STRING_LIST)
+        return 1;
+    for (WCHAR *p = buf; *p; p += wcslen(p) + 1)
+        if (!_wcsicmp(p, L"\\Driver\\HidHide")) return 1;
+    return 0;
+}
+
 static int register_with_hidhide(void) {
     char dev_path[256];
     if (!find_real_controller_hidhide_path(dev_path, sizeof(dev_path))) {
@@ -1077,6 +1098,10 @@ static int register_with_hidhide(void) {
     log_line("hidhide: registered device %s + app %s + cloak-on, cleared %d stale entry(ies) (exit %d)", dev_path,
               exe_path, stale, rc);
     snprintf(g_hidden_real_path, sizeof(g_hidden_real_path), "%s", dev_path);
+    g_hidhide_attached = hidhide_in_stack(dev_path);
+    if (!g_hidhide_attached)
+        log_line("hidhide: HidHide is NOT in %s's driver stack -- games still see it. Its class filters were just "
+                  "added or are missing: replug the pad or restart Windows.", dev_path);
     return 1;
 }
 
@@ -6478,6 +6503,79 @@ static int service_exists(const char *service_name) {
     return exists;
 }
 
+static int service_running(const char *service_name) {
+    SC_HANDLE scm = OpenSCManagerA(NULL, NULL, SC_MANAGER_CONNECT);
+    SC_HANDLE svc = scm ? OpenServiceA(scm, service_name, SERVICE_QUERY_STATUS) : NULL;
+    SERVICE_STATUS st;
+    int running = svc && QueryServiceStatus(svc, &st) && st.dwCurrentState == SERVICE_RUNNING;
+    if (svc) CloseServiceHandle(svc);
+    if (scm) CloseServiceHandle(scm);
+    return running;
+}
+
+/* Appends "HidHide" to a REG_MULTI_SZ list of len bytes (buf zero-padded, with room for 9 more) and returns the
+   new length, or 0 if it's already there. Every other entry stays as it was. */
+static DWORD multisz_with_hidhide(BYTE *buf, DWORD len) {
+    char *p = (char *)buf;
+    while ((DWORD)(p - (char *)buf) < len && *p) {
+        if (streq_ci(p, "HidHide")) return 0;
+        p += strlen(p) + 1;
+    }
+    memcpy(p, "HidHide\0", 9); /* + the zeroed buffer = the list's final empty terminator */
+    return (DWORD)(p - (char *)buf) + 9;
+}
+
+/* HidHide hides nothing until it's an UpperFilter on these device classes. Its .inf never adds that (only HidHide's
+   own installer does), so a relay-only install never hid anything (Tony's PC, 2026-12-05). Returns how many of the
+   classes on this PC lack it, -1 if HIDClass can't be read. add=1 (elevated only) appends HidHide to each, keeping
+   every other filter. The uninstaller's clean_hidhide_filters() already takes it back out. */
+static int hidhide_class_filters(int add) {
+    static const char *classes[3] = {"{745a17a0-74d3-11d0-b6fe-00a0c90f57da}" /* HIDClass */,
+                                     "{d61ca365-5af4-4486-998b-9db4734c6ca3}" /* XnaComposite */,
+                                     "{05f5cfe2-4733-4950-a6bb-07aad01a3a84}" /* XboxComposite */};
+    int missing = 0;
+    for (int c = 0; c < 3; c++) {
+        char path[128];
+        snprintf(path, sizeof(path), "SYSTEM\\CurrentControlSet\\Control\\Class\\%s", classes[c]);
+        HKEY key;
+        if (RegOpenKeyExA(HKEY_LOCAL_MACHINE, path, 0, KEY_QUERY_VALUE | (add ? KEY_SET_VALUE : 0), &key) !=
+            ERROR_SUCCESS) {
+            if (c == 0) return -1;
+            continue; /* that kind of device never seen here: nothing to filter, a later start picks it up */
+        }
+        BYTE buf[2048] = {0};
+        DWORD len = sizeof(buf) - 16, type = REG_MULTI_SZ; /* room to append "HidHide" + terminators */
+        LONG r = RegQueryValueExA(key, "UpperFilters", NULL, &type, buf, &len);
+        if (r == ERROR_FILE_NOT_FOUND) len = 0;
+        else if (r != ERROR_SUCCESS || type != REG_MULTI_SZ) { RegCloseKey(key); continue; } /* odd value: never touch */
+        DWORD out = multisz_with_hidhide(buf, len);
+        if (out) {
+            missing++;
+            if (add) {
+                LONG w = RegSetValueExA(key, "UpperFilters", 0, REG_MULTI_SZ, buf, out);
+                log_line("hidhide filters: added HidHide to UpperFilters of %s (%s)", classes[c],
+                          w == ERROR_SUCCESS ? "ok" : "FAILED");
+            }
+        }
+        RegCloseKey(key);
+    }
+    return missing;
+}
+
+/* The elevated half of the above. Refuses unless HidHide's driver is on disk AND running: a class filter naming a
+   driver Windows can't load blocks keyboard and mouse at boot (the 2026-09-07 incident). */
+static int add_hidhide_filters(void) {
+    char sys[MAX_PATH];
+    UINT n = GetSystemDirectoryA(sys, MAX_PATH - 32);
+    snprintf(sys + n, sizeof(sys) - n, "\\drivers\\HidHide.sys");
+    if (!n || GetFileAttributesA(sys) == INVALID_FILE_ATTRIBUTES || !service_running("HidHide")) {
+        log_line("hidhide filters: REFUSED to add -- %s missing or the HidHide service isn't running. Nothing changed.",
+                  sys);
+        return -1;
+    }
+    return hidhide_class_filters(1);
+}
+
 /* Plain registry read, no elevation needed for that (confirmed: reading
    this same key works fine from a non-admin session) -- lets
    check_and_install_drivers() below skip the elevated rename once it's
@@ -6892,8 +6990,13 @@ static void check_and_install_drivers(void) {
        even though the checks just above (run before installing anything)
        couldn't have seen that. */
     if (driver_missing[0]) { need_oem_rename = 1; need_vjoy_config = 1; }
+    int need_hidhide_filters = hidhide_class_filters(0) > 0;
+    if (need_hidhide_filters) {
+        printf("  HidHide's hiding is switched off on this PC -- will switch it on.\n");
+        log_line("hidhide filters: missing on %d device class(es), will add them", hidhide_class_filters(0));
+    }
 
-    if (!any_missing && !need_oem_rename && !need_vjoy_config) {
+    if (!any_missing && !need_oem_rename && !need_vjoy_config && !need_hidhide_filters) {
         printf("\n");
         return; /* nothing to elevate for at all -- no UAC prompt needed */
     }
@@ -6965,6 +7068,9 @@ static void check_and_install_drivers(void) {
         len += snprintf(script + len, sizeof(script) - len, "\"%s\" --configure-vjoy 2 >> \"%s\" 2>&1\r\n", exe_path,
                           log_path);
     }
+    if (need_hidhide_filters) /* after any HidHide install above: it refuses unless that driver is running */
+        len += snprintf(script + len, sizeof(script) - len, "\"%s\" --add-hidhide-filters >> \"%s\" 2>&1\r\n",
+                          exe_path, log_path);
 
     int elevated_ok = run_elevated_script(script);
     end_system_restore_point(restore_seq); /* close the bracket either way -- an unclosed BEGIN is an
@@ -6991,6 +7097,13 @@ static void check_and_install_drivers(void) {
     if (need_vjoy_config) {
         printf("Set up the virtual controller's buttons/axes.\n");
         log_line("vjoy: device #2 configure attempt finished");
+    }
+    if (need_hidhide_filters) {
+        int still = hidhide_class_filters(0);
+        printf(still ? "\nCouldn't switch HidHide's hiding on (see %s).\n"
+                     : "\nSwitched HidHide's hiding on. Replug your controller or restart Windows so games stop seeing it.\n",
+               INSTALL_LOG_FILE);
+        log_line("hidhide filters: after the fix, %d class(es) still missing it", still);
     }
     printf("\n");
 }
@@ -8211,6 +8324,9 @@ int main(int argc, char **argv) {
     }
     if (argc > 2 && !strcmp(argv[1], "--configure-vjoy")) {
         return configure_vjoy_device((UINT)atoi(argv[2])) ? 0 : 1;
+    }
+    if (argc > 1 && !strcmp(argv[1], "--add-hidhide-filters")) {
+        return add_hidhide_filters() >= 0 ? 0 : 1;
     }
     if (argc > 1 && !strcmp(argv[1], "--clean-hidhide-filters")) {
         int cleaned = clean_hidhide_filters();
